@@ -47,3 +47,6 @@ if parasites:
     print("   ↳ Solution : Désactiver _charger_maillages_rapides() et nc_carte_rapide.json dans MainLink.gd")
 else:
     print("\n[✅ ZÉRO PARASITE     ] Aucun maillage doublon ou fausse terre n'occulte la carte GPU.")
+
+if "get_viewport_rect" in main_txt:
+    print("[❌ API NODE2D] get_viewport_rect() invalide sur Node2D ! Utiliser get_viewport().size")

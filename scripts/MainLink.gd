@@ -3,6 +3,8 @@ extends Node2D
 const ReseauScript = preload("res://scripts/ReseauVoixLink.gd")
 const CarteGPU = preload("res://monde/MaillageCarteGPU.gd")
 const ReseauGPU = preload("res://monde/MaillageReseauGPU.gd")
+const RoutageScript = preload("res://monde/RoutageNC.gd")
+var routage; var chemin_nav := PoolVector2Array()
 
 var net
 var cam : Camera2D
@@ -26,7 +28,7 @@ var liste_annuaire : VBoxContainer
 var drag := false
 
 func _gps_vers_jeu(lat : float, lon : float) -> Vector2:
-	return Vector2((lon - 166.4410) * 1650000.0 * cos(deg2rad(-22.3015)), -(lat - (-22.3015)) * 1650000.0)
+	return Vector2((lon - 166.4410) * 1650000.0 * cos(deg2rad(-22.3015)), -(lat - (-22.3415)) * 1650000.0)
 
 func _ready():
 	Engine.target_fps = 30
@@ -37,6 +39,7 @@ func _ready():
 	ReseauGPU.construire_reseau(self) # z_index = 3 / z_index = 4
 	_charger_cret_recifs() # z_index = 1 / z_index = 2
 	_charger_annuaire_leger()
+	routage = RoutageScript.new(); add_child(routage); routage.construire_graphe()
 	net = ReseauScript.new(); add_child(net)
 	_creer_hud()
 	_creer_annuaire_lieux()
@@ -83,17 +86,24 @@ func _localiser_pc_reel():
 	update()
 
 func _trouver_lieu_proche(pos : Vector2) -> String:
-	var meilleur := "Point Carte"; var d_min := 1e18
+	var topo_nom := ""; var d_topo := 1e18
+	for t in topos_liste:
+		var pt := _gps_vers_jeu(float(t.get("lat", 0)), float(t.get("lon", 0)))
+		var d2 := pos.distance_squared_to(pt)
+		if d2 < d_topo: d_topo = d2; topo_nom = str(t.get("nom", ""))
+	var poi_nom := ""; var d_poi := 22500.0
 	for p in pois_liste:
+		var nm := str(p.get("nom", ""))
+		if nm == "" or nm.to_lower() == "station-service": continue
 		var pp := Vector2(float(p.get("x", 0)), float(p.get("y", 0)))
 		var d := pos.distance_squared_to(pp)
-		if d < d_min: d_min = d; meilleur = str(p.get("nom", ""))
-	for t in topos_liste:
-		var lat := float(t.get("lat", 0)); var lon := float(t.get("lon", 0))
-		var pt := _gps_vers_jeu(lat, lon)
-		var d2 := pos.distance_squared_to(pt)
-		if d2 < d_min: d_min = d2; meilleur = str(t.get("nom", ""))
-	return meilleur
+		if d < d_poi: d_poi = d; poi_nom = nm
+	var lat_c := -22.3415 - (pos.y / 1650000.0)
+	var lon_c := 166.4410 + (pos.x / (1650000.0 * cos(deg2rad(-22.3015))))
+	var g_s := " (" + str(stepify(lat_c, 0.0001)) + ", " + str(stepify(lon_c, 0.0001)) + ")"
+	if topo_nom != "" and poi_nom != "": return topo_nom + " — " + poi_nom + g_s
+	if topo_nom != "": return topo_nom + g_s
+	return "Nouvelle-Calédonie" + g_s
 
 func _calcul_maree_nc() -> String:
 	var phase : float = fmod(float(OS.get_unix_time()), 44714.0) / 44714.0
@@ -123,7 +133,7 @@ func _creer_hud():
 	var b_ptt := Button.new(); b_ptt.text = "🎙️ PARLER"; b_ptt.rect_position = Vector2(436, 250); b_ptt.rect_size = Vector2(116, 48); b_ptt.modulate = Color(0.2, 0.85, 0.45)
 	b_ptt.connect("button_down", self, "_ptt", Array([true])); b_ptt.connect("button_up", self, "_ptt", Array([false])); ui.add_child(b_ptt)
 
-	var postit := Panel.new(); postit.rect_position = Vector2(565, 12); postit.rect_size = Vector2(260, 72); postit.modulate = Color(1.0, 0.96, 0.72, 0.95); ui.add_child(postit)
+	var postit := Panel.new(); postit.rect_position = Vector2(665, 92); postit.rect_size = Vector2(260, 72); postit.modulate = Color(1.0, 0.96, 0.72, 0.95); ui.add_child(postit)
 	var postit_lbl := Label.new(); postit_lbl.rect_position = Vector2(8, 6); postit_lbl.add_color_override("font_color", Color(0.1, 0.1, 0.1)); postit_lbl.text = "📌 CAILLOU LINK PRO\nMolette: Zoom | Clic droit: Cap\n📍 Lieux: Chercher un point"; postit.add_child(postit_lbl)
 
 func _creer_annuaire_lieux():
@@ -154,7 +164,8 @@ func _filtrer_annuaire(q : String):
 		var nmt := str(t.get("nom", ""))
 		if ql != "" and ql in nmt.to_lower():
 			var bt := Button.new(); bt.text = "🗺️ " + nmt
-			bt.connect("pressed", self, "_aller_vers", Array([Vector2(float(t.get("x", 0)), float(t.get("y", 0))), nmt]))
+			var pt_t := _gps_vers_jeu(float(t.get("lat", -22.27)), float(t.get("lon", 166.44)))
+			bt.connect("pressed", self, "_aller_vers", Array([pt_t, nmt]))
 			liste_annuaire.add_child(bt); nb += 1
 
 func _aller_vers(pos : Vector2, nom : String):
@@ -175,8 +186,9 @@ func _ptt(on : bool):
 	lbl_statut.text = "🎙️ ÉMISSION VOIX EN DIRECT..." if on else net.mode_reseau
 
 func _toggle_sos():
-	sos_actif = not sos_actif; btn_sos.text = "✅ STOP SOS" if sos_actif else "🆘 SOS OFF"
-	net.envoyer_message("TOUS", "🆘 ALERTE SOS !" if sos_actif else "✅ FIN D'ALERTE SOS", sos_actif, ma_lat, ma_lon)
+	sos_actif = not sos_actif; btn_sos.text = "🚨 SOS ACTIF !" if sos_actif else "✅ FIN D'ALERTE"; btn_sos.modulate = Color(1,0.1,0.1) if sos_actif else Color(0.15,0.95,0.35); positions_pairs["🚨 SOS " + net.mon_nom] = {"pos": _gps_vers_jeu(ma_lat, ma_lon), "sos": sos_actif}; update()
+	var gps_s := str(stepify(ma_lat, 0.0001)) + ", " + str(stepify(ma_lon, 0.0001)); var p_sos := _gps_vers_jeu(ma_lat, ma_lon); if sos_actif: cam.position = p_sos; cam.zoom = Vector2(18.0, 18.0)
+	net.envoyer_message("TOUS", ("🚨 ALERTE SOS — GPS: " + gps_s) if sos_actif else ("✅ FIN D'ALERTE SOS (" + gps_s + ")"), sos_actif, ma_lat, ma_lon)
 
 func _envoyer():
 	if inp_txt.text.strip_edges() == "": return
@@ -186,7 +198,7 @@ func _input(event):
 	if event is InputEventMouseButton:
 		if event.button_index == BUTTON_LEFT: drag = event.pressed
 		if event.button_index == BUTTON_RIGHT and event.pressed:
-			cible_nav = get_global_mouse_position(); nom_cible_nav = _trouver_lieu_proche(cible_nav); nav_active = true; update()
+			cible_nav = cam.position + (event.position - get_viewport().size * 0.5) * cam.zoom; nom_cible_nav = _trouver_lieu_proche(cible_nav) + " [" + str(int(cible_nav.x)) + "," + str(int(cible_nav.y)) + "]"; chemin_nav = routage.calculer_itineraire(_gps_vers_jeu(ma_lat, ma_lon), cible_nav); nav_active = true; update()
 		if event.button_index == BUTTON_WHEEL_UP and event.pressed: _zoom(0.8)
 		if event.button_index == BUTTON_WHEEL_DOWN and event.pressed: _zoom(1.25)
 	if event is InputEventMouseMotion and drag: cam.position -= event.relative * cam.zoom.x; _maj_carte()
@@ -196,9 +208,9 @@ var _derniere_cam := Vector2(999999, 999999); var _dernier_z := -1.0
 func _process(_d):
 	if not net.en_train_de_parler:
 		var nav_info := (" | " + _cap_et_distance(_gps_vers_jeu(ma_lat, ma_lon), cible_nav) + " -> " + nom_cible_nav) if nav_active else ""
-		lbl_statut.text = net.mode_reseau + " | " + _calcul_maree_nc() + nav_info
-	var sel_act := opt_cible.get_item_text(opt_cible.selected) if opt_cible.get_item_count() > 0 else "TOUS"
-	var nb_attendu := 1 + net.pairs.size()
+		lbl_statut.text = ("🚨🚨 ALERTE SOS ACTIVE — POSITION : " + str(stepify(ma_lat, 0.0001)) + ", " + str(stepify(ma_lon, 0.0001)) + " 🚨🚨") if sos_actif else (net.mode_reseau + " | " + _calcul_maree_nc() + nav_info); lbl_statut.add_color_override("font_color", Color(1, 0.2, 0.2) if sos_actif else Color(1, 1, 1))
+	var sel_act = opt_cible.get_item_text(opt_cible.selected) if opt_cible.get_item_count() > 0 else "TOUS"
+	var nb_attendu = 1 + net.pairs.size()
 	if opt_cible.get_item_count() != nb_attendu:
 		opt_cible.clear(); opt_cible.add_item("TOUS")
 		for ip in net.pairs.keys():
@@ -222,10 +234,11 @@ func _process(_d):
 		update()
 
 func _draw():
-	z_index = 20
+	z_index = 25
 	if nav_active:
 		var p_dep := _gps_vers_jeu(ma_lat, ma_lon)
-		draw_line(p_dep, cible_nav, Color(1.0, 0.55, 0.1, 0.95), max(1.5, 3.0 * cam.zoom.x * 0.1))
+		if chemin_nav.size() >= 2: draw_polyline(chemin_nav, Color(1.0, 0.65, 0.05, 0.98), max(3.0, 5.0 * cam.zoom.x * 0.15))
+		else: draw_line(p_dep, cible_nav, Color(1.0, 0.65, 0.05, 0.98), max(3.0, 5.0 * cam.zoom.x * 0.15))
 		draw_circle(cible_nav, max(2.0, 6.0 * cam.zoom.x * 0.12), Color(1.0, 0.55, 0.1))
 	if cam.zoom.x < 15.0:
 		var rp : float = max(1.5, 4.0 * cam.zoom.x * 0.2)
@@ -235,6 +248,7 @@ func _draw():
 	var r : float = max(1.5, 8.0 * cam.zoom.x * 0.12)
 	for nom in positions_pairs.keys():
 		var inf = positions_pairs.get(nom); var p : Vector2 = inf.get("pos")
-		draw_circle(p, r, Color(1, 0.2, 0.2) if inf.get("sos", false) else Color(0.2, 0.85, 1.0))
+		if inf.get("sos", false): draw_circle(p, r * 3.2, Color(1, 0.05, 0.05, 0.45)); draw_circle(p, r * 1.5, Color(1, 0.05, 0.05))
+		if not inf.get("sos", false): draw_circle(p, r, Color(0.15, 0.90, 0.35))
 		draw_line(p - Vector2(r * 2.0, 0), p + Vector2(r * 2.0, 0), Color.white, max(1.0, r * 0.25))
 		draw_line(p - Vector2(0, r * 2.0), p + Vector2(0, r * 2.0), Color.white, max(1.0, r * 0.25))
