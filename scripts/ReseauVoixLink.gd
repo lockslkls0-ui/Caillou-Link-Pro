@@ -87,7 +87,7 @@ func envoyer_message(cible : String, texte : String, sos : bool, lat : float, lo
 	pkt["txt"] = texte; pkt["sos"] = sos; pkt["lat"] = lat; pkt["lon"] = lon; pkt["ttl"] = 6
 	_traiter_message(pkt)
 	if pkt.get("t") == "SOS":
-		_relayer_sms_nc(txt)
+		_relayer_sms_nc(str(pkt.get("txt", "")))
 	if pairs.empty() and "HORS-LIGNE" in mode_reseau:
 		file_attente.append(pkt)
 		_sauver_outbox()
