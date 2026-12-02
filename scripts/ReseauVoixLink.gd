@@ -8,6 +8,7 @@ var udp_voix := PacketPeerUDP.new()
 var pairs := Dictionary()
 var messages := Array()
 var vus := Dictionary()
+var file_attente := Array()
 var mode_reseau := "Analyse..."
 var est_passerelle := false
 var mon_nom := "Mobile-NC"
@@ -24,6 +25,7 @@ func _ready():
 	udp_data.listen(PORT_DATA)
 	udp_voix.listen(PORT_VOIX)
 	# Audio initialise au premier appui PTT
+	_charger_outbox()
 	_detecter_entonnoir()
 
 func _init_audio():
@@ -82,7 +84,11 @@ func envoyer_message(cible : String, texte : String, sos : bool, lat : float, lo
 	pkt["t"] = "MSG"; pkt["id"] = mid; pkt["src"] = mon_nom; pkt["dst"] = cible
 	pkt["txt"] = texte; pkt["sos"] = sos; pkt["lat"] = lat; pkt["lon"] = lon; pkt["ttl"] = 6
 	_traiter_message(pkt)
-	_diffuser_paquet(pkt, PORT_DATA)
+	if pairs.empty() and "HORS-LIGNE" in mode_reseau:
+		file_attente.append(pkt)
+		_sauver_outbox()
+	else:
+		_diffuser_paquet(pkt, PORT_DATA)
 
 func _traiter_message(pkt : Dictionary):
 	var mid := str(pkt.get("id", ""))
@@ -99,7 +105,8 @@ func _process(delta):
 	_t_ping += delta
 	if _t_ping >= 2.0:
 		_t_ping = 0.0
-		_detecter_entonnoir()
+		_charger_outbox()
+	_detecter_entonnoir()
 		var ping := Dictionary()
 		ping["t"] = "PING"; ping["nom"] = mon_nom; ping["gw"] = est_passerelle
 		_diffuser_paquet(ping, PORT_DATA)
@@ -111,6 +118,7 @@ func _process(delta):
 		if typeof(d) == TYPE_DICTIONARY:
 			if d.get("t") == "PING":
 				pairs[ip_src] = {"nom": str(d.get("nom", ip_src)), "gw": bool(d.get("gw", false)), "vu": OS.get_unix_time()}
+				_vider_outbox()
 			elif d.get("t") == "MSG":
 				_traiter_message(d)
 
@@ -136,3 +144,25 @@ func _process(delta):
 				var f_val := float(val) / 32768.0
 				gen_voix.push_frame(Vector2(f_val, f_val))
 				i += 2
+
+
+func _sauver_outbox():
+	var f = File.new()
+	if f.open("user://outbox.json", File.WRITE) == OK:
+		f.store_string(to_json(file_attente))
+		f.close()
+
+func _charger_outbox():
+	var f = File.new()
+	if f.open("user://outbox.json", File.READ) == OK:
+		var res = parse_json(f.get_as_text())
+		f.close()
+		if typeof(res) == TYPE_ARRAY:
+			file_attente = res
+
+func _vider_outbox():
+	if file_attente.empty(): return
+	for pkt in file_attente:
+		_diffuser_paquet(pkt, PORT_DATA)
+	file_attente.clear()
+	_sauver_outbox()
