@@ -95,8 +95,8 @@ func _localiser_pc_reel():
 		var out_hw := []
 		var cmd_hw := "BIN=$(find /usr/lib* -name where-am-i 2>/dev/null | head -n 1); [ -n \"$BIN\" ] && timeout 3 \"$BIN\" -t 2 2>/dev/null || gpspipe -w -n 4 2>/dev/null || mmcli -m any --location-get 2>/dev/null"
 		if OS.execute("bash", ["-c", cmd_hw], true, out_hw) == 0 and out_hw.size() > 0:
-			var rx_la := RegEx.new(); rx_la.compile("(?:Latitude:|lat\\":)\\s*([-\\d.]+)")
-			var rx_lo := RegEx.new(); rx_lo.compile("(?:Longitude:|lon\\":)\\s*([-\\d.]+)")
+			var rx_la := RegEx.new(); rx_la.compile("Latitude:\\s*([-\\d.]+)")
+			var rx_lo := RegEx.new(); rx_lo.compile("Longitude:\\s*([-\\d.]+)")
 			var m_la := rx_la.search(str(out_hw[0])); var m_lo := rx_lo.search(str(out_hw[0]))
 			if m_la != null and m_lo != null:
 				ma_lat = float(m_la.get_string(1)); ma_lon = float(m_lo.get_string(1)); ok_geo = true
