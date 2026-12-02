@@ -38,7 +38,7 @@ func _ready():
 	z_index = 20
 	Engine.target_fps = 30
 	cam = Camera2D.new(); cam.current = true; cam.zoom = Vector2(180.0, 180.0); add_child(cam)
-	cam.position = Vector2(-1109123.9, -1277261.4)
+	cam.position = _gps_vers_jeu(ma_lat, ma_lon)
 	VisualServer.set_default_clear_color(Color(0.05, 0.24, 0.48))
 	CarteGPU.construire_mesh(self)
 	ReseauGPU.construire_reseau(self) # z_index = 3 / z_index = 4
@@ -116,7 +116,7 @@ func _localiser_pc_reel():
 				ma_lat = float(pts[0]); ma_lon = float(pts[1]); ok_geo = true
 	var p_moi := _gps_vers_jeu(ma_lat, ma_lon)
 	positions_pairs["MOI (Position Reelle)"] = {"pos": p_moi, "sos": false}
-	if p_moi.distance_to(Vector2(-1109123.9, -1277261.4)) < 500000.0:
+	if p_moi.x > -550000.0 and p_moi.x < 350000.0 and p_moi.y > -450000.0 and p_moi.y < 150000.0:
 		cam.position = p_moi
 	cam.zoom = Vector2(180.0, 180.0)
 	update()
