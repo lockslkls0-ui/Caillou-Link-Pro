@@ -171,7 +171,7 @@ func _creer_hud():
 	b_ptt.connect("button_down", self, "_ptt", Array([true])); b_ptt.connect("button_up", self, "_ptt", Array([false])); ui.add_child(b_ptt)
 
 	var postit := Panel.new(); postit.rect_position = Vector2(665, 92); postit.rect_size = Vector2(260, 72); postit.modulate = Color(1.0, 0.96, 0.72, 0.95); ui.add_child(postit)
-	var postit_lbl := Label.new(); postit_lbl.rect_position = Vector2(8, 6); postit_lbl.add_color_override("font_color", Color(0.1, 0.1, 0.1)); postit_lbl.text = "📌 CAILLOU LINK PRO\nMolette: Zoom | Clic droit: Cap\n📍 Lieux: Chercher un point"; postit.add_child(postit_lbl)
+	var postit_lbl := Label.new(); postit_lbl.rect_position = Vector2(8, 6); postit_lbl.add_color_override("font_color", Color(0.1, 0.1, 0.1)); postit_lbl.text = "📌 CAILLOU LINK PRO\nShift+Clic: Ma pos | Clic droit: Cap\n📍 Lieux: Chercher un point"; postit.add_child(postit_lbl)
 
 func _creer_annuaire_lieux():
 	var ui2 := CanvasLayer.new(); ui2.layer = 15; add_child(ui2)
@@ -233,9 +233,26 @@ func _envoyer():
 
 func _input(event):
 	if event is InputEventMouseButton:
-		if event.button_index == BUTTON_LEFT: drag = event.pressed
+		if event.button_index == BUTTON_LEFT:
+			if event.pressed and event.shift:
+				var p_cal := cam.position + (event.position - get_viewport().size * 0.5) * cam.zoom
+				ma_lat = -22.3415 - (p_cal.y / 1650000.0)
+				ma_lon = 166.4410 + (p_cal.x / (1650000.0 * cos(deg2rad(-22.3015))))
+				positions_pairs["MOI (Position Reelle)"] = {"pos": p_cal, "sos": false}
+				var f_save = File.new()
+				if f_save.open("user://ma_pos.json", File.WRITE) == OK:
+					f_save.store_string(to_json({"lat": ma_lat, "lon": ma_lon})); f_save.close()
+				if nav_active: chemin_nav = routage.calculer_itineraire(p_cal, cible_nav)
+				update()
+			else:
+				drag = event.pressed
 		if event.button_index == BUTTON_RIGHT and event.pressed:
-			cible_nav = cam.position + (event.position - get_viewport().size * 0.5) * cam.zoom; nom_cible_nav = _trouver_lieu_proche(cible_nav) + " [" + str(int(cible_nav.x)) + "," + str(int(cible_nav.y)) + "]"; chemin_nav = routage.calculer_itineraire(_gps_vers_jeu(ma_lat, ma_lon), cible_nav); nav_active = true; update()
+			cible_nav = cam.position + (event.position - get_viewport().size * 0.5) * cam.zoom; nom_cible_nav = _trouver_lieu_proche(cible_nav) + " [" + str(int(cible_nav.x)) + "," + str(int(cible_nav.y)) + "]"; var p_ori := _gps_vers_jeu(ma_lat, ma_lon)
+			var ch := routage.calculer_itineraire(p_ori, cible_nav)
+			var l_tot := 0.0
+			for idx_c in range(ch.size() - 1): l_tot += ch[idx_c].distance_to(ch[idx_c + 1])
+			chemin_nav = ch if (ch.size() >= 2 and l_tot <= p_ori.distance_to(cible_nav) * 2.2) else PoolVector2Array([p_ori, cible_nav])
+			nav_active = true; update()
 		if event.button_index == BUTTON_WHEEL_UP and event.pressed: _zoom(0.8)
 		if event.button_index == BUTTON_WHEEL_DOWN and event.pressed: _zoom(1.25)
 	if event is InputEventMouseMotion and drag: cam.position -= event.relative * cam.zoom.x; _maj_carte()
