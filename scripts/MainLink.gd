@@ -90,11 +90,13 @@ func _localiser_pc_reel():
 				ma_lat = float(loc["lat"]); ma_lon = float(loc["lon"]); ok_geo = true
 	if not ok_geo and OS.get_name() == "X11":
 		var out_hw := []
-		var cmd_hw := "python3 -c \"import subprocess,re; o=subprocess.getoutput('/usr/libexec/geoclue-2.0/demos/where-am-i -t 2 2>/dev/null || gpspipe -w -n 4 2>/dev/null'); m=re.search(r'Latitude:\\s*([-\\d.]+).*?Longitude:\\s*([-\\d.]+)',o,re.S) or re.search(r'\\"lat\\":([-\\d.]+),\\"lon\\":([-\\d.]+)',o); print(f'{m.group(1)},{m.group(2)}' if m else '')\""
+		var cmd_hw := "/usr/libexec/geoclue-2.0/demos/where-am-i -t 2 2>/dev/null || gpspipe -w -n 4 2>/dev/null"
 		if OS.execute("bash", ["-c", cmd_hw], true, out_hw) == 0 and out_hw.size() > 0:
-			var phw := str(out_hw[0]).strip_edges().split(",")
-			if phw.size() == 2 and float(phw[0]) != 0.0:
-				ma_lat = float(phw[0]); ma_lon = float(phw[1]); ok_geo = true
+			var rx_la := RegEx.new(); rx_la.compile("(?:Latitude:|lat\":)\\s*([-\\d.]+)")
+			var rx_lo := RegEx.new(); rx_lo.compile("(?:Longitude:|lon\":)\\s*([-\\d.]+)")
+			var m_la := rx_la.search(str(out_hw[0])); var m_lo := rx_lo.search(str(out_hw[0]))
+			if m_la != null and m_lo != null:
+				ma_lat = float(m_la.get_string(1)); ma_lon = float(m_lo.get_string(1)); ok_geo = true
 	if not ok_geo:
 		var f_pos = File.new()
 		if f_pos.open("user://ma_pos.json", File.READ) == OK:
