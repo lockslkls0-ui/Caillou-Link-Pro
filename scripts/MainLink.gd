@@ -31,6 +31,7 @@ func _gps_vers_jeu(lat : float, lon : float) -> Vector2:
 	return Vector2((lon - 166.4410) * 1650000.0 * cos(deg2rad(-22.3015)), -(lat - (-22.3415)) * 1650000.0)
 
 func _ready():
+	z_index = 20
 	Engine.target_fps = 30
 	cam = Camera2D.new(); cam.current = true; cam.zoom = Vector2(180.0, 180.0); add_child(cam)
 	cam.position = Vector2(-1109123.9, -1277261.4)
@@ -75,7 +76,7 @@ func _charger_annuaire_leger():
 func _localiser_pc_reel():
 	var ok_geo := false
 	var out_g := []
-	var code := OS.execute("python3", ["-c", "import urllib.request,json; d=json.loads(urllib.request.urlopen('https://ipinfo.io).read()); print(d.get('loc',''))"], true, out_g)
+	var code := OS.execute("python3", ["-c", "import urllib.request,json; d=json.loads(urllib.request.urlopen('https://ipinfo.io/json').read()); print(d.get('loc',''))"], true, out_g)
 	if code == 0 and out_g.size() > 0:
 		var pts := str(out_g[0]).strip_edges().split(",")
 		if pts.size() == 2 and float(pts[0]) != 0.0:
@@ -234,7 +235,6 @@ func _process(_d):
 		update()
 
 func _draw():
-	z_index = 25
 	if nav_active:
 		var p_dep := _gps_vers_jeu(ma_lat, ma_lon)
 		if chemin_nav.size() >= 2: draw_polyline(chemin_nav, Color(1.0, 0.65, 0.05, 0.98), max(3.0, 5.0 * cam.zoom.x * 0.15))

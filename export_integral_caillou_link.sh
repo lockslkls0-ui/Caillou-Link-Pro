@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 BUREAU=$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")
-[ ! -d "BUREAU" ] && BUREAU="HOME/Bureau"
+[ ! -d "$BUREAU" ] && BUREAU="$HOME/Bureau"
 DIR_OUT="$BUREAU/Feuilles_de_Route_Projets"
 mkdir -p "$DIR_OUT"
 OUT="$DIR_OUT/DOSSIER_INTEGRAL_CAILLOU_LINK_PRO.md"
