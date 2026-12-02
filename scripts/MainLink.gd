@@ -83,17 +83,20 @@ func _localiser_pc_reel():
 	if OS.get_name() == "Android":
 		if OS.has_method("request_permissions"):
 			OS.request_permissions()
-		if Engine.has_singleton("GodotGPS"):
-			var gps = Engine.get_singleton("GodotGPS")
-			var loc = gps.get_location()
-			if typeof(loc) == TYPE_DICTIONARY and float(loc.get("lat", 0.0)) != 0.0:
-				ma_lat = float(loc["lat"]); ma_lon = float(loc["lon"]); ok_geo = true
+		for s_name in ["GodotGPS", "LocationPlugin", "AndroidLocation", "GPS"]:
+			if Engine.has_singleton(s_name):
+				var gps = Engine.get_singleton(s_name)
+				var loc = gps.get_location() if gps.has_method("get_location") else gps.get_last_known_location()
+				if typeof(loc) == TYPE_DICTIONARY and float(loc.get("lat", loc.get("latitude", 0.0))) != 0.0:
+					ma_lat = float(loc.get("lat", loc.get("latitude")))
+					ma_lon = float(loc.get("lon", loc.get("longitude")))
+					ok_geo = true; break
 	if not ok_geo and OS.get_name() == "X11":
 		var out_hw := []
-		var cmd_hw := "mmcli -m any --location-get 2>/dev/null || /usr/libexec/geoclue-2.0/demos/where-am-i -t 2 2>/dev/null || gpspipe -w -n 4 2>/dev/null"
+		var cmd_hw := "BIN=$(find /usr/lib* -name where-am-i 2>/dev/null | head -n 1); [ -n \"$BIN\" ] && timeout 3 \"$BIN\" -t 2 2>/dev/null || gpspipe -w -n 4 2>/dev/null || mmcli -m any --location-get 2>/dev/null"
 		if OS.execute("bash", ["-c", cmd_hw], true, out_hw) == 0 and out_hw.size() > 0:
-			var rx_la := RegEx.new(); rx_la.compile("(?:Latitude:|lat\":)\\s*([-\\d.]+)")
-			var rx_lo := RegEx.new(); rx_lo.compile("(?:Longitude:|lon\":)\\s*([-\\d.]+)")
+			var rx_la := RegEx.new(); rx_la.compile("(?:Latitude:|lat\\":)\\s*([-\\d.]+)")
+			var rx_lo := RegEx.new(); rx_lo.compile("(?:Longitude:|lon\\":)\\s*([-\\d.]+)")
 			var m_la := rx_la.search(str(out_hw[0])); var m_lo := rx_lo.search(str(out_hw[0]))
 			if m_la != null and m_lo != null:
 				ma_lat = float(m_la.get_string(1)); ma_lon = float(m_lo.get_string(1)); ok_geo = true
@@ -105,7 +108,7 @@ func _localiser_pc_reel():
 				ma_lat = float(jp["lat"]); ma_lon = float(jp["lon"]); ok_geo = true
 	if not ok_geo:
 		var out_g := []
-		var py_cmd := "import urllib.request,json; d=json.loads(urllib.request.urlopen('http://ip-api.com/json').read()); print(str(d.get('lat',0))+','+str(d.get('lon',0)))"
+		var py_cmd := "import urllib.request,json; d=json.loads(urllib.request.urlopen('http://ip-api.com/json',timeout=3).read()); print(str(d.get('lat',0))+','+str(d.get('lon',0)))"
 		var code := OS.execute("python3", ["-c", py_cmd], true, out_g)
 		if code == 0 and out_g.size() > 0:
 			var pts := str(out_g[0]).strip_edges().split(",")
