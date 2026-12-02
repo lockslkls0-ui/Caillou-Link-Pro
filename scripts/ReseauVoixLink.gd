@@ -9,6 +9,7 @@ var pairs := Dictionary()
 var messages := Array()
 var vus := Dictionary()
 var file_attente := Array()
+var numero_secours_nc := "+687000000"
 var mode_reseau := "Analyse..."
 var est_passerelle := false
 var mon_nom := "Mobile-NC"
@@ -85,6 +86,8 @@ func envoyer_message(cible : String, texte : String, sos : bool, lat : float, lo
 	pkt["t"] = "MSG"; pkt["id"] = mid; pkt["src"] = mon_nom; pkt["dst"] = cible
 	pkt["txt"] = texte; pkt["sos"] = sos; pkt["lat"] = lat; pkt["lon"] = lon; pkt["ttl"] = 6
 	_traiter_message(pkt)
+	if est_sos:
+		_relayer_sms_nc(txt)
 	if pairs.empty() and "HORS-LIGNE" in mode_reseau:
 		file_attente.append(pkt)
 		_sauver_outbox()
@@ -166,3 +169,9 @@ func _vider_outbox():
 		_diffuser_paquet(pkt, PORT_DATA)
 	file_attente.clear()
 	_sauver_outbox()
+
+
+func _relayer_sms_nc(msg_sos : String):
+	if OS.get_name() == "Android":
+		var corps := msg_sos.percent_encode()
+		OS.shell_open("sms:" + numero_secours_nc + "?body=" + corps)
