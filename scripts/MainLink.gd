@@ -90,7 +90,7 @@ func _localiser_pc_reel():
 				ma_lat = float(loc["lat"]); ma_lon = float(loc["lon"]); ok_geo = true
 	if not ok_geo and OS.get_name() == "X11":
 		var out_hw := []
-		var cmd_hw := "/usr/libexec/geoclue-2.0/demos/where-am-i -t 2 2>/dev/null || gpspipe -w -n 4 2>/dev/null"
+		var cmd_hw := "mmcli -m any --location-get 2>/dev/null || /usr/libexec/geoclue-2.0/demos/where-am-i -t 2 2>/dev/null || gpspipe -w -n 4 2>/dev/null"
 		if OS.execute("bash", ["-c", cmd_hw], true, out_hw) == 0 and out_hw.size() > 0:
 			var rx_la := RegEx.new(); rx_la.compile("(?:Latitude:|lat\":)\\s*([-\\d.]+)")
 			var rx_lo := RegEx.new(); rx_lo.compile("(?:Longitude:|lon\":)\\s*([-\\d.]+)")
@@ -105,7 +105,7 @@ func _localiser_pc_reel():
 				ma_lat = float(jp["lat"]); ma_lon = float(jp["lon"]); ok_geo = true
 	if not ok_geo:
 		var out_g := []
-		var py_cmd := "import urllib.request,json; d=json.loads(urllib.request.urlopen('http://ip-api.com).read()); print(str(d.get('lat',0))+','+str(d.get('lon',0)))"
+		var py_cmd := "import urllib.request,json; d=json.loads(urllib.request.urlopen('http://ip-api.com/json').read()); print(str(d.get('lat',0))+','+str(d.get('lon',0)))"
 		var code := OS.execute("python3", ["-c", py_cmd], true, out_g)
 		if code == 0 and out_g.size() > 0:
 			var pts := str(out_g[0]).strip_edges().split(",")
