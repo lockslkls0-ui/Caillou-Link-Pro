@@ -24,6 +24,7 @@ func _ready():
 	mon_nom = "NC-" + str(OS.get_unique_id().hash() % 900 + 100)
 	udp_data.listen(PORT_DATA)
 	udp_voix.listen(PORT_VOIX)
+	_charger_outbox()
 	# Audio initialise au premier appui PTT
 	_charger_outbox()
 	_detecter_entonnoir()
@@ -105,8 +106,7 @@ func _process(delta):
 	_t_ping += delta
 	if _t_ping >= 2.0:
 		_t_ping = 0.0
-		_charger_outbox()
-	_detecter_entonnoir()
+		_detecter_entonnoir()
 		var ping := Dictionary()
 		ping["t"] = "PING"; ping["nom"] = mon_nom; ping["gw"] = est_passerelle
 		_diffuser_paquet(ping, PORT_DATA)
