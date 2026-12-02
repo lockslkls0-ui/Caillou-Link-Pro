@@ -26,6 +26,10 @@ var panel_annuaire : Panel
 var inp_recherche : LineEdit
 var liste_annuaire : VBoxContainer
 var drag := false
+var segs_recifs := Array()
+var alerte_recif := false
+var bip_player : AudioStreamPlayer
+var _t_recif := 0.0
 
 func _gps_vers_jeu(lat : float, lon : float) -> Vector2:
 	return Vector2((lon - 166.4410) * 1650000.0 * cos(deg2rad(-22.3015)), -(lat - (-22.3415)) * 1650000.0)
@@ -58,6 +62,7 @@ func _charger_cret_recifs():
 					var s := Array(seg)
 					var sx1 := float(s.pop_front()); var sy1 := float(s.pop_front())
 					var sx2 := float(s.pop_front()); var sy2 := float(s.pop_front())
+					segs_recifs.append([Vector2(sx1, sy1), Vector2(sx2, sy2)])
 					st_r.add_color(cr); st_r.add_vertex(Vector3(sx1, sy1, 0))
 					st_r.add_color(cr); st_r.add_vertex(Vector3(sx2, sy2, 0))
 			var mi_r := MeshInstance2D.new(); mi_r.mesh = st_r.commit(); mi_r.material = CanvasItemMaterial.new(); mi_r.z_index = 2; add_child(mi_r)
@@ -75,12 +80,35 @@ func _charger_annuaire_leger():
 
 func _localiser_pc_reel():
 	var ok_geo := false
-	var out_g := []
-	var code := OS.execute("python3", ["-c", "import urllib.request,json; d=json.loads(urllib.request.urlopen('https://ipinfo.io/json').read()); print(d.get('loc',''))"], true, out_g)
-	if code == 0 and out_g.size() > 0:
-		var pts := str(out_g[0]).strip_edges().split(",")
-		if pts.size() == 2 and float(pts[0]) != 0.0:
-			ma_lat = float(pts[0]); ma_lon = float(pts[1]); ok_geo = true
+	if OS.get_name() == "Android":
+		if OS.has_method("request_permissions"):
+			OS.request_permissions()
+		if Engine.has_singleton("GodotGPS"):
+			var gps = Engine.get_singleton("GodotGPS")
+			var loc = gps.get_location()
+			if typeof(loc) == TYPE_DICTIONARY and float(loc.get("lat", 0.0)) != 0.0:
+				ma_lat = float(loc["lat"]); ma_lon = float(loc["lon"]); ok_geo = true
+	if not ok_geo and OS.get_name() == "X11":
+		var out_hw := []
+		var cmd_hw := "python3 -c \"import subprocess,re; o=subprocess.getoutput('/usr/libexec/geoclue-2.0/demos/where-am-i -t 2 2>/dev/null || gpspipe -w -n 4 2>/dev/null'); m=re.search(r'Latitude:\\s*([-\\d.]+).*?Longitude:\\s*([-\\d.]+)',o,re.S) or re.search(r'\\"lat\\":([-\\d.]+),\\"lon\\":([-\\d.]+)',o); print(f'{m.group(1)},{m.group(2)}' if m else '')\""
+		if OS.execute("bash", ["-c", cmd_hw], true, out_hw) == 0 and out_hw.size() > 0:
+			var phw := str(out_hw[0]).strip_edges().split(",")
+			if phw.size() == 2 and float(phw[0]) != 0.0:
+				ma_lat = float(phw[0]); ma_lon = float(phw[1]); ok_geo = true
+	if not ok_geo:
+		var f_pos = File.new()
+		if f_pos.open("user://ma_pos.json", File.READ) == OK:
+			var jp = parse_json(f_pos.get_as_text()); f_pos.close()
+			if typeof(jp) == TYPE_DICTIONARY and float(jp.get("lat", 0.0)) != 0.0:
+				ma_lat = float(jp["lat"]); ma_lon = float(jp["lon"]); ok_geo = true
+	if not ok_geo:
+		var out_g := []
+		var py_cmd := "import urllib.request,json; d=json.loads(urllib.request.urlopen('http://ip-api.com).read()); print(str(d.get('lat',0))+','+str(d.get('lon',0)))"
+		var code := OS.execute("python3", ["-c", py_cmd], true, out_g)
+		if code == 0 and out_g.size() > 0:
+			var pts := str(out_g[0]).strip_edges().split(",")
+			if pts.size() == 2 and float(pts[0]) != 0.0:
+				ma_lat = float(pts[0]); ma_lon = float(pts[1]); ok_geo = true
 	var p_moi := _gps_vers_jeu(ma_lat, ma_lon)
 	positions_pairs["MOI (Position Reelle)"] = {"pos": p_moi, "sos": false}
 	cam.position = p_moi; cam.zoom = Vector2(2.5, 2.5)
@@ -127,6 +155,7 @@ func _creer_hud():
 	var b_zp := Button.new(); b_zp.text = "🔍+"; b_zp.rect_position = Vector2(434, 38); b_zp.rect_size = Vector2(56, 46); b_zp.connect("pressed", self, "_zoom", Array([0.6])); ui.add_child(b_zp)
 	var b_zm := Button.new(); b_zm.text = "🔭-"; b_zm.rect_position = Vector2(496, 38); b_zm.rect_size = Vector2(56, 46); b_zm.connect("pressed", self, "_zoom", Array([1.6])); ui.add_child(b_zm)
 	var b_moi := Button.new(); b_moi.text = "🎯 Moi"; b_moi.rect_position = Vector2(560, 92); b_moi.rect_size = Vector2(95, 42); b_moi.modulate = Color(0.25, 0.85, 1.0); b_moi.connect("pressed", self, "_localiser_pc_reel"); ui.add_child(b_moi)
+	var b_cap := Button.new(); b_cap.text = "✖ Cap"; b_cap.rect_position = Vector2(560, 140); b_cap.rect_size = Vector2(95, 42); b_cap.modulate = Color(1.0, 0.55, 0.2); b_cap.connect("pressed", self, "_effacer_cap"); ui.add_child(b_cap)
 	var sc := ScrollContainer.new(); sc.rect_position = Vector2(14, 92); sc.rect_size = Vector2(538, 150); ui.add_child(sc)
 	box_msgs = VBoxContainer.new(); sc.add_child(box_msgs)
 	inp_txt = LineEdit.new(); inp_txt.placeholder_text = "Message..."; inp_txt.rect_position = Vector2(14, 250); inp_txt.rect_size = Vector2(305, 48); ui.add_child(inp_txt)
@@ -206,10 +235,36 @@ func _input(event):
 
 var _nb_m := 0
 var _derniere_cam := Vector2(999999, 999999); var _dernier_z := -1.0
+func _effacer_cap():
+	nav_active = false; chemin_nav = PoolVector2Array(); update()
+
+func _bip_alarme():
+	if bip_player == null:
+		bip_player = AudioStreamPlayer.new()
+		var gen := AudioStreamGenerator.new(); gen.mix_rate = 16000.0; gen.buffer_length = 0.15
+		bip_player.stream = gen; add_child(bip_player)
+	bip_player.play()
+	var pb = bip_player.get_stream_playback()
+	if pb != null:
+		for i in range(min(pb.get_frames_available(), 1800)):
+			var s := sin(float(i) * TAU * 880.0 / 16000.0) * 0.45
+			pb.push_frame(Vector2(s, s))
+
+func _verifier_recifs(p_moi : Vector2):
+	alerte_recif = false
+	for seg in segs_recifs:
+		var d := Geometry.get_closest_point_to_segment_2d(p_moi, seg[0], seg[1]).distance_to(p_moi)
+		if d < 2475.0:
+			alerte_recif = true; _bip_alarme(); break
+
 func _process(_d):
+	_t_recif += _d
+	if _t_recif >= 1.5:
+		_t_recif = 0.0
+		_verifier_recifs(_gps_vers_jeu(ma_lat, ma_lon))
 	if not net.en_train_de_parler:
 		var nav_info := (" | " + _cap_et_distance(_gps_vers_jeu(ma_lat, ma_lon), cible_nav) + " -> " + nom_cible_nav) if nav_active else ""
-		lbl_statut.text = ("🚨🚨 ALERTE SOS ACTIVE — POSITION : " + str(stepify(ma_lat, 0.0001)) + ", " + str(stepify(ma_lon, 0.0001)) + " 🚨🚨") if sos_actif else (net.mode_reseau + " | " + _calcul_maree_nc() + nav_info); lbl_statut.add_color_override("font_color", Color(1, 0.2, 0.2) if sos_actif else Color(1, 1, 1))
+		lbl_statut.text = ("🚨🚨 ALERTE SOS ACTIVE — POSITION : " + str(stepify(ma_lat, 0.0001)) + ", " + str(stepify(ma_lon, 0.0001)) + " 🚨🚨") if sos_actif else (("⚠️ RÉCIF < 150m ! | " if alerte_recif else "") + net.mode_reseau + " | " + _calcul_maree_nc() + nav_info); lbl_statut.add_color_override("font_color", Color(1, 0.2, 0.2) if sos_actif else Color(1, 1, 1))
 	var sel_act = opt_cible.get_item_text(opt_cible.selected) if opt_cible.get_item_count() > 0 else "TOUS"
 	var nb_attendu = 1 + net.pairs.size()
 	if opt_cible.get_item_count() != nb_attendu:
