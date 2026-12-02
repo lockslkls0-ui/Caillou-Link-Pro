@@ -116,7 +116,9 @@ func _localiser_pc_reel():
 				ma_lat = float(pts[0]); ma_lon = float(pts[1]); ok_geo = true
 	var p_moi := _gps_vers_jeu(ma_lat, ma_lon)
 	positions_pairs["MOI (Position Reelle)"] = {"pos": p_moi, "sos": false}
-	cam.position = p_moi; cam.zoom = Vector2(2.5, 2.5)
+	if p_moi.distance_to(Vector2(-1109123.9, -1277261.4)) < 500000.0:
+		cam.position = p_moi
+	cam.zoom = Vector2(180.0, 180.0)
 	update()
 
 func _trouver_lieu_proche(pos : Vector2) -> String:
