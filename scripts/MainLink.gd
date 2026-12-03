@@ -235,7 +235,7 @@ func _input(event):
 	if event is InputEventMouseButton:
 		if event.button_index == BUTTON_LEFT:
 			if event.pressed and event.shift:
-				var p_cal := cam.position + (event.position - get_viewport().size * 0.5) * cam.zoom
+				var p_cal : Vector2 = cam.position + (event.position - get_viewport().size * 0.5) * cam.zoom
 				ma_lat = -22.3415 - (p_cal.y / 1650000.0)
 				ma_lon = 166.4410 + (p_cal.x / (1650000.0 * cos(deg2rad(-22.3015))))
 				positions_pairs["MOI (Position Reelle)"] = {"pos": p_cal, "sos": false}
@@ -248,7 +248,7 @@ func _input(event):
 				drag = event.pressed
 		if event.button_index == BUTTON_RIGHT and event.pressed:
 			cible_nav = cam.position + (event.position - get_viewport().size * 0.5) * cam.zoom; nom_cible_nav = _trouver_lieu_proche(cible_nav) + " [" + str(int(cible_nav.x)) + "," + str(int(cible_nav.y)) + "]"; var p_ori := _gps_vers_jeu(ma_lat, ma_lon)
-			var ch := routage.calculer_itineraire(p_ori, cible_nav)
+			var ch : PoolVector2Array = routage.calculer_itineraire(p_ori, cible_nav)
 			var l_tot := 0.0
 			for idx_c in range(ch.size() - 1): l_tot += ch[idx_c].distance_to(ch[idx_c + 1])
 			chemin_nav = ch if (ch.size() >= 2 and l_tot <= p_ori.distance_to(cible_nav) * 2.2) else PoolVector2Array([p_ori, cible_nav])
